@@ -115,12 +115,12 @@ const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, 'public', 'u
 const BRAND_UPLOADS_DIR = process.env.BRAND_UPLOADS_DIR || path.join(__dirname, 'public', 'uploads', 'brand');
 
 const DEFAULT_BRAND_SETTINGS = {
-  brandName: "OMAN'S VOGUE",
-  heroEyebrow: "L'ART DE LA PARFUMERIE",
-  heroHeadlinePrefix: 'WELCOME TO',
-  heroSubtitle: '“HERE ARE THE PERFECT COLLECTIONS FOR YOUR PERSONAL INNER GROWTH”',
-  heroBackgroundImage: '/images/hero_bg.png',
-  heroBackgroundWebp: '/images/hero_bg.webp',
+  brandName: '',
+  heroEyebrow: '',
+  heroHeadlinePrefix: '',
+  heroSubtitle: '',
+  heroBackgroundImage: '',
+  heroBackgroundWebp: '',
   whatsappNumber: '+233591259991',
   momoNumber: '',
   momoAccountName: '',
@@ -325,11 +325,11 @@ const mapOrderToDb = (order) => ({
 
 const mapSettingsFromDb = (row) => Object.fromEntries(
   Object.entries({
-    brandName: row.brand_name || row.hero_title,
+    brandName: row.brand_name ?? row.hero_title,
     heroEyebrow: row.hero_eyebrow,
-    heroHeadlinePrefix: row.hero_headline_prefix || row.hero_prefix,
+    heroHeadlinePrefix: row.hero_headline_prefix ?? row.hero_prefix,
     heroSubtitle: row.hero_subtitle,
-    heroBackgroundImage: row.hero_background_image || row.hero_background_url,
+    heroBackgroundImage: row.hero_background_image ?? row.hero_background_url,
     heroBackgroundWebp: row.hero_background_webp,
     whatsappNumber: row.whatsapp_number,
     momoNumber: row.momo_number,
@@ -540,6 +540,13 @@ const readSupabaseBrandSettings = async () => {
   return rows[0] ? mapSettingsFromDb(rows[0]) : null;
 };
 
+const readPublicBrandSettings = async () => {
+  const settings = isSupabaseConfigured() ? await readSupabaseBrandSettings() : await getBrandSettings({ strict: true });
+  if (!settings) throw checkoutError(503, 'Store settings are temporarily unavailable.');
+  const { momoNumber, momoAccountName, momoPaymentInstructions, settingsRevision, ...publicSettings } = settings;
+  return publicSettings;
+};
+
 const getBrandSettings = async ({ strict = false } = {}) => {
   if (isSupabaseConfigured()) {
     try {
@@ -547,8 +554,6 @@ const getBrandSettings = async ({ strict = false } = {}) => {
       if (settings) return { ...DEFAULT_BRAND_SETTINGS, ...settings };
 
       if (strict) throw new Error('The storefront settings row is missing.');
-      if (!cutoverPaused) await saveBrandSettings(DEFAULT_BRAND_SETTINGS);
-      return { ...DEFAULT_BRAND_SETTINGS };
     } catch (error) {
       if (strict) throw error;
       logSupabaseError('Supabase settings read failed, using JSON fallback:', error);
@@ -592,6 +597,10 @@ const normalizeBrandPayload = (body, storefront) => {
       if ((key === 'heroBackgroundImage' || key === 'heroBackgroundWebp') && /^blob:/i.test(value)) continue;
       updates[key] = value || DEFAULT_BRAND_SETTINGS[key];
     }
+  }
+
+  if (updates.heroBackgroundImage !== undefined && updates.heroBackgroundWebp === undefined) {
+    updates.heroBackgroundWebp = '';
   }
 
   if (body.whatsappNumber !== undefined) {
@@ -740,11 +749,12 @@ app.get('/health', (req, res) => {
 });
 
 // API: Public brand settings
-app.get(['/api/brand-settings', '/api/settings'], async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  const { momoNumber, momoAccountName, momoPaymentInstructions, settingsRevision, ...publicSettings } = await getBrandSettings();
-  res.json(publicSettings);
-});
+app.get(['/api/storefront/brand', '/api/brand-settings', '/api/settings'], route(async (req, res) => {
+  const settings = await readPublicBrandSettings();
+  // Keep a browser copy, but read the saved settings before sending a body or a 304.
+  res.set('Cache-Control', 'private, no-cache');
+  res.json(settings);
+}));
 
 app.get('/api/admin/settings', authenticateAdmin, route(async (req, res) => {
   res.json(await getBrandSettings({ strict: true }));
@@ -885,11 +895,11 @@ app.get('/api/storefront/best-sellers', route(async (req, res) => {
 }));
 
 app.get('/api/storefront/catalogue', route(async (req, res) => {
+  const includeSettings = req.query.view !== 'products';
   const [products, settings, bestSellers] = await Promise.all([
-    getProducts({ publishedOnly: true }), getBrandSettings({ strict: true }), readBestsellers().catch(() => [])
+    getProducts({ publishedOnly: true }), includeSettings ? readPublicBrandSettings() : null, readBestsellers().catch(() => [])
   ]);
-  const { momoNumber, momoAccountName, momoPaymentInstructions, settingsRevision, ...publicSettings } = settings;
-  res.json({ products: products.map(product => publicProduct(product)), settings: publicSettings, bestSellers });
+  res.json({ products: products.map(product => publicProduct(product)), ...(includeSettings ? { settings } : {}), bestSellers });
 }));
 
 const saveLocalCatalogue = (products) => {

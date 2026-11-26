@@ -4,9 +4,9 @@ import { visibleCollections } from '../lib/catalogue';
 
 const Footer = ({ setActiveSection, brandSettings }) => {
   const contact = brandSettings?.storefront?.contact;
-  const WHATSAPP_NUMBER = contact?.whatsapp || brandSettings?.whatsappNumber || '+233591259991';
-  const brandName = brandSettings?.brandName || "OMAN'S VOGUE";
-  const INSTAGRAM_HANDLE = contact?.instagram ?? 'Eugeniaa..a';
+  const WHATSAPP_NUMBER = contact?.whatsapp || brandSettings?.whatsappNumber;
+  const brandName = brandSettings?.brandName;
+  const INSTAGRAM_HANDLE = contact?.instagram;
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -82,11 +82,11 @@ const Footer = ({ setActiveSection, brandSettings }) => {
             <li className="flex items-center justify-center md:justify-start gap-1">
               <span>WhatsApp support</span>
             </li>
-            <li>
+            {WHATSAPP_NUMBER && <li>
               <a href={`https://wa.me/${WHATSAPP_NUMBER.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="text-white font-mono hover:text-luxury-gold transition-colors">
                 Concierge Hotline: {WHATSAPP_NUMBER}
               </a>
-            </li>
+            </li>}
             {contact?.email && <li><a href={`mailto:${contact.email}`} className="break-all">{contact.email}</a></li>}
           </ul>
         </div>

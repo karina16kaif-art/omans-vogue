@@ -4,8 +4,7 @@ import Particles from './components/Particles';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import Catalog from './components/Catalog';
-import About from './components/About';
-import Contact from './components/Contact';
+import DeferredSection from './components/DeferredSection';
 import Footer from './components/Footer';
 import SeoMeta from './components/SeoMeta';
 import { ShopByCollection, ProductShowcases, FulfilmentInfo } from './components/StorefrontSections';
@@ -14,29 +13,33 @@ import { cartKey, lineKey, memberships, optionAvailable, optionPrice, visibleCol
 const ProductModal = lazy(() => import('./components/ProductModal'));
 const CartDrawer = lazy(() => import('./components/CartDrawer'));
 const CheckoutModal = lazy(() => import('./components/CheckoutModal'));
+const About = lazy(() => import('./components/About'));
+const Contact = lazy(() => import('./components/Contact'));
 const EMPTY_CART = [];
 const ModalLoading = () => <p role="status" className="fixed bottom-4 left-4 z-50 bg-luxury-charcoal px-4 py-2 text-sm">Loading…</p>;
 
 const AdminDashboard = lazy(() => import('./components/AdminConsole'));
 const AdminLogin = lazy(() => import('./components/AdminLogin'));
 
-const DEFAULT_BRAND_SETTINGS = {
-  brandName: "OMAN'S VOGUE",
-  heroEyebrow: "L'ART DE LA PARFUMERIE",
-  heroHeadlinePrefix: 'WELCOME TO',
-  heroSubtitle: '“HERE ARE THE PERFECT COLLECTIONS FOR YOUR PERSONAL INNER GROWTH”',
-  heroBackgroundImage: '/images/hero_bg.png',
-  heroBackgroundWebp: '/images/hero_bg.webp',
-  whatsappNumber: '+233591259991',
-  pickupLocation: 'Jean Nelson Hostel, University of Ghana, Legon',
-  campusDeliveryFee: 10,
-  storefront: {}
+const EMPTY_SETTINGS = {};
+const BRAND_CHANGED = 'omans_brand_changed';
+const publicRequestTimeout = 75000;
+const readStorage = (key) => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+const storeValue = (key, value) => {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch { /* The current tab can still operate when browser storage is disabled. */ }
 };
 
 const App = () => {
   // Global States
   const [products, setProducts] = useState([]);
-  const [brandSettings, setBrandSettings] = useState(DEFAULT_BRAND_SETTINGS);
+  const [brandSettings, setBrandSettings] = useState(null);
+  const [brandError, setBrandError] = useState(false);
+  const [adminBrandSettings, setAdminBrandSettings] = useState(EMPTY_SETTINGS);
   const [cart, setCart] = useState([]);
   const [activeSection, setActiveSection] = useState('home');
   const [collection, setCollection] = useState('');
@@ -52,8 +55,9 @@ const App = () => {
   const [adminSettingsState, setAdminSettingsState] = useState('loading');
   const [checkoutStarted, setCheckoutStarted] = useState(false);
   const storefrontRequest = useRef(null);
+  const brandRequest = useRef(null);
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
-  const [adminToken, setAdminToken] = useState(() => localStorage.getItem('omans_admin_token') || '');
+  const [adminToken, setAdminToken] = useState(() => readStorage('omans_admin_token') || '');
   const [adminVerified, setAdminVerified] = useState(false);
   const [adminChecking, setAdminChecking] = useState(false);
   const verifiedToken = useRef('');
@@ -68,6 +72,7 @@ const App = () => {
 
   const navigateToStorefront = useCallback(() => {
     window.history.replaceState({}, '', '/');
+    setBrandSettings(null);
     setRoutePath('/');
   }, []);
 
@@ -82,22 +87,11 @@ const App = () => {
     storefrontRequest.current = request;
     setCatalogueError('');
     try {
-      let storefrontData;
-      try {
-        ({ data: storefrontData } = await api.get('/api/storefront/catalogue', { signal: request.signal }));
-      } catch (error) {
-        if (error.response?.status !== 404) throw error;
-        // Older backends can still serve the published storefront during cutover.
-        const [{ data: products }, { data: settings }] = await Promise.all([
-          api.get('/api/products', { signal: request.signal }),
-          api.get('/api/settings', { signal: request.signal })
-        ]);
-        storefrontData = { products, settings, bestSellers: [] };
-      }
+      const { data: storefrontData } = await api.get('/api/storefront/catalogue', {
+        params: { view: 'products' }, signal: request.signal, timeoutMs: publicRequestTimeout
+      });
       if (request.signal.aborted) return;
-      if (!Array.isArray(storefrontData?.products) || !storefrontData.settings) throw new Error('Invalid catalogue response.');
-      const { momoNumber, momoAccountName, ...publicSettings } = storefrontData.settings;
-      setBrandSettings({ ...DEFAULT_BRAND_SETTINGS, ...publicSettings });
+      if (!Array.isArray(storefrontData?.products)) throw new Error('Invalid catalogue response.');
       setProducts(storefrontData.products);
       setSelectedProduct(current => current ? storefrontData.products.find(product =>
         String(product.id) === String(current.id)) ?? null : null);
@@ -114,16 +108,54 @@ const App = () => {
     }
   }, [isAdminRoute, isDeliveryCheckout]);
 
+  const fetchPublicBrand = useCallback(async ({ replace = false } = {}) => {
+    if (isAdminRoute || isDeliveryCheckout) return;
+    if (replace) {
+      brandRequest.current?.abort();
+      setBrandSettings(null);
+    } else if (brandRequest.current) return;
+    const request = new AbortController();
+    brandRequest.current = request;
+    setBrandError(false);
+    try {
+      const { data } = await api.get('/api/storefront/brand', {
+        cache: 'no-cache', signal: request.signal, timeoutMs: publicRequestTimeout
+      });
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid brand settings.');
+      if (!request.signal.aborted) setBrandSettings(data);
+    } catch {
+      if (!request.signal.aborted) setBrandError(true);
+    } finally {
+      if (brandRequest.current === request) brandRequest.current = null;
+    }
+  }, [isAdminRoute, isDeliveryCheckout]);
+
   useEffect(() => {
     if (isAdminRoute || isDeliveryCheckout) return;
-    fetchStorefront();
-    window.addEventListener('focus', fetchStorefront);
+    const refresh = () => {
+      fetchPublicBrand();
+      fetchStorefront();
+    };
+    const onBrandChanged = (event) => {
+      if (event.key === BRAND_CHANGED) fetchPublicBrand({ replace: true });
+    };
+    const onPageShow = (event) => {
+      if (event.persisted) fetchPublicBrand({ replace: true });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', onBrandChanged);
+    window.addEventListener('pageshow', onPageShow);
     return () => {
+      brandRequest.current?.abort();
+      brandRequest.current = null;
       storefrontRequest.current?.abort();
       storefrontRequest.current = null;
-      window.removeEventListener('focus', fetchStorefront);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', onBrandChanged);
+      window.removeEventListener('pageshow', onPageShow);
     };
-  }, [fetchStorefront, isAdminRoute, isDeliveryCheckout]);
+  }, [fetchPublicBrand, fetchStorefront, isAdminRoute, isDeliveryCheckout]);
 
   const fetchBrandSettings = useCallback(async (signal, resetForm = false) => {
     if (!isAdminRoute || !adminVerified) return;
@@ -132,7 +164,7 @@ const App = () => {
       const { data } = await api.get('/api/admin/settings', { headers: authHeaders, signal });
       if (signal?.aborted) return;
       if (!data || typeof data !== 'object') throw new Error('Invalid store settings.');
-      setBrandSettings({ ...DEFAULT_BRAND_SETTINGS, ...data });
+      setAdminBrandSettings(data);
       setAdminSettingsState('ready');
     } catch {
       if (!signal?.aborted) setAdminSettingsState('error');
@@ -145,14 +177,14 @@ const App = () => {
     return () => request.abort();
   }, [fetchBrandSettings]);
 
-  const storefront = brandSettings.storefront || DEFAULT_BRAND_SETTINGS.storefront;
+  const storefront = brandSettings?.storefront || EMPTY_SETTINGS;
   const currentCollection = visibleCollections(storefront).some(([key]) => key === collection) ? collection : '';
 
   // Sync Cart to/from local storage
   useEffect(() => {
     if (isAdminRoute) return;
 
-    const cachedCart = localStorage.getItem('concierge_cart');
+    const cachedCart = readStorage('concierge_cart');
     if (cachedCart) {
       try {
         setCart(JSON.parse(cachedCart));
@@ -179,7 +211,7 @@ const App = () => {
         setAdminVerified(Boolean(response.data?.valid));
       } catch (err) {
         console.warn('Stored admin session is invalid or expired.', err);
-        localStorage.removeItem('omans_admin_token');
+        storeValue('omans_admin_token', null);
         setAdminToken('');
         setAdminVerified(false);
       } finally {
@@ -194,12 +226,12 @@ const App = () => {
   const updateCart = useCallback((update) => {
     setCart(previous => {
       const next = update(previous);
-      localStorage.setItem('concierge_cart', JSON.stringify(next));
+      storeValue('concierge_cart', JSON.stringify(next));
       return next;
     });
   }, []);
 
-  const handleAddToCart = useCallback((product, variant) => {
+  const handleAddToCart = useCallback((product, variant, onlyIfMissing = false) => {
     const option = variant ?? product;
     if (!optionAvailable(product, option) || (product.variants?.length && !variant)) return;
     const variantId = variant?.id ?? null;
@@ -211,6 +243,7 @@ const App = () => {
     updateCart(previous => {
       const existing = previous.find(entry => cartKey(entry) === key);
       if (!existing) return [...previous, item];
+      if (onlyIfMissing) return previous;
       const quantity = Math.min(existing.quantity + 1, option.stockQuantity ?? 99, 99);
       return previous.map(entry => cartKey(entry) === key ? { ...item, quantity } : entry);
     });
@@ -241,11 +274,10 @@ const App = () => {
       return;
     }
     if (!optionAvailable(product, variant ?? product)) return;
-    const key = lineKey(product.id, variant?.id);
-    if (!cart.some(item => cartKey(item) === key)) handleAddToCart(product, variant);
+    handleAddToCart(product, variant, true);
     setSelectedProduct(null);
     openCheckout();
-  }, [cart, handleAddToCart, openCheckout]);
+  }, [handleAddToCart, openCheckout]);
 
   const handleOrderSaved = useCallback((receipt, items) => {
     setCheckoutReceipt(receipt);
@@ -259,22 +291,23 @@ const App = () => {
 
   const handleAdminLogin = useCallback((token) => {
     verifiedToken.current = token;
-    localStorage.setItem('omans_admin_token', token);
+    storeValue('omans_admin_token', token);
     setAdminToken(token);
     setAdminVerified(true);
   }, []);
 
   const handleAdminLogout = useCallback(() => {
     verifiedToken.current = '';
-    localStorage.removeItem('omans_admin_token');
+    storeValue('omans_admin_token', null);
     setAdminToken('');
     setAdminVerified(false);
     setAdminSettingsState('loading');
     navigateToStorefront();
-  }, []);
+  }, [navigateToStorefront]);
 
   const handleBrandSettingsUpdated = useCallback((settings) => {
-    setBrandSettings({ ...DEFAULT_BRAND_SETTINGS, ...(settings || {}) });
+    setAdminBrandSettings(settings || EMPTY_SETTINGS);
+    storeValue(BRAND_CHANGED, String(Date.now()));
   }, []);
 
   // Scrolls to Catalog
@@ -286,12 +319,14 @@ const App = () => {
   }, []);
 
   // WhatsApp concierge chat
+  const supportNumber = storefront.contact?.whatsapp || brandSettings?.whatsappNumber;
+  const brandName = brandSettings?.brandName;
   const handleWhatsAppConsultation = useCallback(() => {
     const text = encodeURIComponent(
-      `Hello ${brandSettings.brandName}! I am seeking a live consultation with a fragrance expert.`
+      `Hello ${brandName || 'there'}! I am seeking a live consultation with a fragrance expert.`
     );
-    window.open(`https://wa.me/${(brandSettings.storefront?.contact?.whatsapp || brandSettings.whatsappNumber).replace(/\D/g, '')}?text=${text}`, '_blank');
-  }, [brandSettings.brandName, brandSettings.whatsappNumber, brandSettings.storefront]);
+    if (supportNumber) window.open(`https://wa.me/${supportNumber.replace(/\D/g, '')}?text=${text}`, '_blank', 'noopener,noreferrer');
+  }, [brandName, supportNumber]);
 
   const cartCount = useMemo(
     () => cart.reduce((acc, item) => acc + item.quantity, 0),
@@ -333,7 +368,7 @@ const App = () => {
   if (isAdminRoute) {
     return (
       <>
-        <SeoMeta products={products} brandSettings={brandSettings} isAdminRoute={isAdminRoute} />
+        <SeoMeta brandSettings={adminBrandSettings} isAdminRoute />
         <div className="min-h-screen bg-luxury-black text-luxury-champagne selection:bg-luxury-rosegold/30 selection:text-white">
           {adminChecking ? (
             <div className="relative z-10 min-h-screen flex items-center justify-center">
@@ -359,7 +394,7 @@ const App = () => {
                   token={adminToken}
                   onLogout={handleAdminLogout}
                   onAdminTokenUpdated={handleAdminLogin}
-                  brandSettings={brandSettings}
+                  brandSettings={adminBrandSettings}
                   adminSettingsState={adminSettingsState}
                   onBrandSettingsUpdated={handleBrandSettingsUpdated}
                   onBrandSettingsRefresh={() => fetchBrandSettings(undefined, true)}
@@ -395,12 +430,13 @@ const App = () => {
           />
 
           {/* 5. HERO PANEL */}
-          <Hero onExploreClick={handleExploreScroll} brandSettings={brandSettings} />
+          <Hero onExploreClick={handleExploreScroll} brandSettings={brandSettings}
+            settingsError={brandError} onRetry={fetchPublicBrand} />
 
           {/* 6. MAIN CONTENT ROUTINGS */}
           <main className="flex-grow">
             
-            <ShopByCollection settings={storefront} onSelectCollection={selectCollection} />
+            {brandSettings && <ShopByCollection settings={storefront} onSelectCollection={selectCollection} />}
 
             <Catalog 
               products={products}
@@ -414,20 +450,22 @@ const App = () => {
               onCheckout={handleProductCheckout}
             />
 
-            <ProductShowcases products={products} settings={storefront} ranks={bestSellers}
-              onSelectProduct={setSelectedProduct} onCheckout={handleProductCheckout} />
-            <FulfilmentInfo brandSettings={brandSettings} />
+            {brandSettings && <>
+              <ProductShowcases products={products} settings={storefront} ranks={bestSellers}
+                onSelectProduct={setSelectedProduct} onCheckout={handleProductCheckout} />
+              <FulfilmentInfo brandSettings={brandSettings} />
+            </>}
 
             {/* Stories/Heritage Section */}
-            <About />
+            <DeferredSection anchor="about"><About /></DeferredSection>
 
             {/* Contact Concierge Portal */}
-            <Contact brandSettings={brandSettings} />
+            {brandSettings && <DeferredSection anchor="contact"><Contact brandSettings={brandSettings} /></DeferredSection>}
 
           </main>
 
           {/* 7. FOOTER concierges */}
-          <Footer setActiveSection={handleNavigation} brandSettings={brandSettings} />
+          {brandSettings && <Footer setActiveSection={handleNavigation} brandSettings={brandSettings} />}
 
           {/* 8. IMMERSIVE PRODUCT DETAILS POP-UP MODAL */}
           <Suspense fallback={<ModalLoading />}>
@@ -471,7 +509,7 @@ const App = () => {
           </Suspense>
 
           {/* 11. FLOATING WHATSAPP ASSISTANT BUTTON */}
-          <button
+          {supportNumber && <button
             onClick={handleWhatsAppConsultation}
             className="fixed bottom-6 right-6 z-40 p-4 bg-green-600 hover:bg-green-500 hover:scale-105 active:scale-95 text-white transition-all rounded-full shadow-lg shadow-green-900/30 flex items-center justify-center"
             title="Chat with Concierge"
@@ -483,7 +521,7 @@ const App = () => {
             >
               <path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L3 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"/>
             </svg>
-          </button>
+          </button>}
 
         </div>
     </>

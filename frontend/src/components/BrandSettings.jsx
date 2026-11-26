@@ -4,13 +4,13 @@ import { api, getAssetUrl, getWebPAssetUrl } from '../lib/api';
 import { collectionDefinitions, homepageSections } from '../lib/catalogue';
 
 const DEFAULT_SETTINGS = {
-  brandName: "OMAN'S VOGUE",
-  heroEyebrow: "L'ART DE LA PARFUMERIE",
-  heroHeadlinePrefix: 'WELCOME TO',
-  heroSubtitle: '“HERE ARE THE PERFECT COLLECTIONS FOR YOUR PERSONAL INNER GROWTH”',
-  heroBackgroundImage: '/images/hero_bg.png',
-  heroBackgroundWebp: '/images/hero_bg.webp',
-  whatsappNumber: '+233591259991',
+  brandName: '',
+  heroEyebrow: '',
+  heroHeadlinePrefix: '',
+  heroSubtitle: '',
+  heroBackgroundImage: '',
+  heroBackgroundWebp: '',
+  whatsappNumber: '',
   momoNumber: '',
   momoAccountName: '',
   momoPaymentInstructions: '',
@@ -44,7 +44,11 @@ const BrandSettings = ({ token, brandSettings, onBrandSettingsUpdated, onBrandSe
   };
 
   const handleChange = (key, value) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
+    setSettings(previous => ({
+      ...previous,
+      ...(key === 'heroBackgroundImage' && value !== previous.heroBackgroundImage ? { heroBackgroundWebp: '' } : {}),
+      [key]: value
+    }));
   };
 
   const updateSection = (key, field, value) => {
@@ -191,7 +195,7 @@ const BrandSettings = ({ token, brandSettings, onBrandSettingsUpdated, onBrandSe
               onChange={value => editContact('whatsapp', value)} />
             <Input label="Public support email" type="email" maxLength={254} value={settings.storefront?.contact?.email}
               onChange={value => editContact('email', value)} />
-            <Input label="Instagram username" maxLength={30} value={settings.storefront?.contact?.instagram ?? 'Eugeniaa..a'}
+            <Input label="Instagram username" maxLength={30} value={settings.storefront?.contact?.instagram}
               onChange={value => editContact('instagram', value)} />
           </fieldset>
 

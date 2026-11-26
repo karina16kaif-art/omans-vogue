@@ -32,8 +32,8 @@ export const ProductCard = React.memo(({ product, settings, onSelect, onCheckout
 
         {/* Perfume Image Wrap */}
         <div className="relative aspect-[1/1] overflow-hidden bg-luxury-black">
-          <StoreImage image={product.image} widths={[240, 400, 640, 800]}
-            sizes="(min-width: 1280px) 275px, (min-width: 1024px) 25vw, 50vw" alt={product.name}
+          <StoreImage image={product.image} widths={[160, 240, 320, 480, 640, 960]} width={320} height={320}
+            sizes="(min-width: 1280px) 275px, (min-width: 1024px) calc(25vw - 48px), (min-width: 768px) calc(50vw - 60px), (min-width: 640px) calc(50vw - 36px), calc(50vw - 22px)" alt={product.name}
             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500" />
           {/* Sparkle decorative effect */}
           {available && (

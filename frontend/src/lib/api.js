@@ -1,21 +1,21 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://omans-vogue.onrender.com';
 const NORMALIZED_API_BASE_URL = API_BASE_URL.replace(/\/+$/, '');
 
-async function request(method, path, body, { headers, params, signal } = {}) {
+async function request(method, path, body, { headers, params, signal, timeoutMs, cache } = {}) {
   const url = new URL(`${NORMALIZED_API_BASE_URL}${path}`, window.location.origin);
   for (const [key, value] of new URLSearchParams(params)) url.searchParams.append(key, value);
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(abort, body instanceof FormData ? 90000 : 20000);
+  const timeout = setTimeout(abort, timeoutMs ?? (body instanceof FormData ? 90000 : 20000));
   const multipart = body instanceof FormData;
   const requestHeaders = new Headers(headers);
   if (multipart) requestHeaders.delete('Content-Type');
   else if (body !== undefined) requestHeaders.set('Content-Type', 'application/json');
   try {
     const response = await fetch(url, {
-      method, headers: requestHeaders, signal: controller.signal,
+      method, headers: requestHeaders, signal: controller.signal, cache,
       body: multipart ? body : JSON.stringify(body)
     });
     const data = response.headers.get('Content-Type')?.includes('application/json') ? await response.json() : null;

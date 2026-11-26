@@ -26,7 +26,7 @@ const About = () => {
           </h3>
           
           <p className="text-xs sm:text-sm text-luxury-champagne/80 font-light leading-relaxed">
-            At OMAN’S VOGUE, we believe a fragrance is never merely a cosmetic accessory; it is an invisible armor, a silent narrator, and a powerful catalyst for your personal inner evolution. Founded on the principle of self-actualization, each perfume we curate is a milestone in your journey of growth.
+            We believe a fragrance is never merely a cosmetic accessory; it is an invisible armor, a silent narrator, and a powerful catalyst for your personal inner evolution. Founded on the principle of self-actualization, each perfume we curate is a milestone in your journey of growth.
           </p>
 
           <p className="text-xs sm:text-sm text-luxury-champagne/80 font-light leading-relaxed">

@@ -47,7 +47,7 @@ const AdminLogin = ({ onLoginSuccess, onCancel }) => {
         <div className="text-center mb-8 space-y-2">
           <span className="text-[10px] tracking-[0.6em] uppercase font-bold text-luxury-rosegold block mb-1">ATELIER PRIVÉ</span>
           <h1 className="font-serif text-3xl tracking-[0.2em] text-white uppercase font-black">
-            OMAN'S VOGUE
+            Store administration
           </h1>
           <div className="w-16 h-[1px] bg-gradient-to-r from-luxury-gold to-luxury-rosegold mx-auto mt-3" />
         </div>
@@ -135,7 +135,7 @@ const AdminLogin = ({ onLoginSuccess, onCancel }) => {
         {/* Footer */}
         <div className="mt-8 text-center">
           <p className="text-[9px] text-luxury-champagne/30 uppercase tracking-[0.2em] flex items-center justify-center gap-1 font-serif">
-            OMAN'S VOGUE <Sparkles size={8} className="text-luxury-rosegold" /> ROYAL CHRONICLES
+            <Sparkles size={8} className="text-luxury-rosegold" /> ROYAL CHRONICLES
           </p>
         </div>
 

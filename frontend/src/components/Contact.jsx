@@ -3,16 +3,16 @@ import { Send, Instagram, Phone, MapPin, Mail, Sparkles } from 'lucide-react';
 
 const Contact = ({ brandSettings }) => {
   const contact = brandSettings?.storefront?.contact;
-  const WHATSAPP_NUMBER = contact?.whatsapp || brandSettings?.whatsappNumber || '+233591259991';
-  const brandName = brandSettings?.brandName || "OMAN'S VOGUE";
-  const INSTAGRAM_HANDLE = contact?.instagram ?? 'Eugeniaa..a';
+  const WHATSAPP_NUMBER = contact?.whatsapp || brandSettings?.whatsappNumber;
+  const brandName = brandSettings?.brandName;
+  const INSTAGRAM_HANDLE = contact?.instagram;
 
   const [formState, setFormState] = useState({ name: '', email: '', message: '' });
   const [draft, setDraft] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!formState.name || !formState.email || !formState.message) return;
+    if (!WHATSAPP_NUMBER || !formState.name || !formState.email || !formState.message) return;
     
     const text = encodeURIComponent(`Hello ${brandName}!
 ${formState.message}
@@ -53,7 +53,7 @@ ${formState.email}`);
 
           <div className="space-y-6 pt-4">
             {/* Phone */}
-            <div className="flex gap-4 items-center group">
+            {WHATSAPP_NUMBER && <div className="flex gap-4 items-center group">
               <div className="p-3 bg-luxury-charcoal border border-luxury-rosegold/10 text-luxury-rosegold rounded-full group-hover:border-luxury-rosegold/30 transition-colors">
                 <Phone size={16} />
               </div>
@@ -63,7 +63,7 @@ ${formState.email}`);
                   {WHATSAPP_NUMBER}
                 </a>
               </div>
-            </div>
+            </div>}
 
             {contact?.email && <div className="flex gap-4 items-center">
               <Mail size={16} />
@@ -103,7 +103,7 @@ ${formState.email}`);
 
         {/* Message Form Column (Right) */}
         <div className="lg:col-span-7">
-          <div className="glass-panel p-6 sm:p-8 border border-luxury-rosegold/10 relative overflow-hidden">
+          {WHATSAPP_NUMBER && <div className="glass-panel p-6 sm:p-8 border border-luxury-rosegold/10 relative overflow-hidden">
             
             {draft && <div className="mb-5 text-sm" role="status">
               Press Send in WhatsApp to deliver your message. <a href={draft} target="_blank" rel="noreferrer" className="underline">Open WhatsApp again</a>
@@ -160,7 +160,7 @@ ${formState.email}`);
                 </button>
               </form>
 
-          </div>
+          </div>}
         </div>
 
       </div>

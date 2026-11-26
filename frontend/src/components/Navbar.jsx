@@ -5,7 +5,7 @@ import { visibleCollections } from '../lib/catalogue';
 const Navbar = ({ activeSection, setActiveSection, cartCount, onOpenCart, brandSettings }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const brandName = brandSettings?.brandName || "OMAN'S VOGUE";
+  const brandName = brandSettings?.brandName;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -15,6 +15,7 @@ const Navbar = ({ activeSection, setActiveSection, cartCount, onOpenCart, brandS
         setIsScrolled(false);
       }
     };
+    handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
@@ -49,17 +50,17 @@ const Navbar = ({ activeSection, setActiveSection, cartCount, onOpenCart, brandS
           : 'bg-transparent py-5'
       }`}
     >
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
         
         {/* Brand Logo */}
-        <div 
+        <button type="button" aria-label="Home"
           onClick={() => handleNavClick('home')}
-          className="flex items-center gap-2 cursor-pointer group"
+          className="min-w-0 flex items-center gap-2 cursor-pointer group text-left"
         >
-          <span className="text-2xl md:text-3xl font-serif font-black tracking-widest text-gold-gradient group-hover:scale-105 transition-transform duration-300">
-            {brandName}
+          <span className="text-lg sm:text-2xl md:text-3xl font-serif font-black tracking-widest text-gold-gradient break-words min-w-0">
+            {brandName || <span aria-hidden="true" className="block w-28 h-5 rounded bg-luxury-rosegold/15" />}
           </span>
-        </div>
+        </button>
 
         {/* Desktop Navigation Links */}
         <div className="hidden lg:flex items-center gap-8">
@@ -82,7 +83,7 @@ const Navbar = ({ activeSection, setActiveSection, cartCount, onOpenCart, brandS
         </div>
 
         {/* Action Panel: Cart */}
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
           {/* Cart Trigger Button */}
           <button
             onClick={onOpenCart}
@@ -110,13 +111,14 @@ const Navbar = ({ activeSection, setActiveSection, cartCount, onOpenCart, brandS
 
       {/* Mobile Drawer Navigation Panel */}
       <div inert={!mobileMenuOpen ? '' : undefined} aria-hidden={!mobileMenuOpen}
-        className={`fixed inset-y-0 right-0 w-80 bg-luxury-black/98 backdrop-blur-xl border-l border-luxury-rosegold/10 z-40 transform transition-transform duration-500 ease-out shadow-2xl p-8 flex flex-col justify-between ${
+        className={`fixed inset-y-0 right-0 w-[min(20rem,88vw)] overflow-y-auto bg-luxury-black/98 backdrop-blur-xl border-l border-luxury-rosegold/10 z-40 transform transition-transform duration-300 ease-out shadow-2xl p-6 flex flex-col justify-between ${
           mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
         <div className="mt-16 flex flex-col gap-6">
-          <div className="pb-4 border-b border-luxury-rosegold/10">
+          <div className="pb-4 border-b border-luxury-rosegold/10 flex justify-between items-center">
             <span className="font-serif tracking-widest text-lg font-bold text-gold-gradient">NAVIGATE</span>
+            <button type="button" aria-label="Dismiss navigation" className="p-2" onClick={() => setMobileMenuOpen(false)}><X size={18} /></button>
           </div>
           {navLinks.map((link) => (
             <button

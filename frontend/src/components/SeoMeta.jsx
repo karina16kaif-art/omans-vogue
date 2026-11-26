@@ -3,7 +3,8 @@ import { useEffect } from 'react';
 import { getAssetUrl } from '../lib/api';
 
 const SITE_URL = 'https://omansvogue.netlify.app';
-const DEFAULT_DESCRIPTION = "Discover OMAN'S VOGUE luxury perfumes in Ghana. Shop premium women's and men's fragrance collections with secure checkout and WhatsApp concierge ordering.";
+const STORE_TITLE = 'Luxury Perfumes & Premium Fragrances in Ghana';
+const DEFAULT_DESCRIPTION = 'Explore premium fragrance collections in Ghana with pickup and delivery options.';
 
 const absoluteUrl = (assetPath) => {
   const resolved = getAssetUrl(assetPath);
@@ -34,14 +35,14 @@ const setLink = (rel, href) => {
   element.setAttribute('href', href);
 };
 
-const productSchema = (products) => products.slice(0, 24).map((product) => ({
+const productSchema = (products, brandName) => products.slice(0, 24).map((product) => ({
   '@type': 'Product',
   name: product.name,
-  description: product.description || product.notes || `${product.name} luxury fragrance by OMAN'S VOGUE.`,
+  description: product.description || product.notes || `${product.name} luxury fragrance.`,
   image: absoluteUrl(product.image),
   brand: {
     '@type': 'Brand',
-    name: "OMAN'S VOGUE"
+    name: product.brand || brandName
   },
   category: collectionLabel(product) || 'Fragrance',
   offers: {
@@ -55,14 +56,14 @@ const productSchema = (products) => products.slice(0, 24).map((product) => ({
 
 const SeoMeta = ({ products = [], brandSettings, isAdminRoute }) => {
   useEffect(() => {
-    const brandName = brandSettings?.brandName || "OMAN'S VOGUE";
+    const brandName = brandSettings?.brandName;
     const title = isAdminRoute
-      ? `${brandName} Admin Console`
-      : `${brandName} | Luxury Perfumes & Premium Fragrances in Ghana`;
+      ? [brandName, 'Admin Console'].filter(Boolean).join(' | ')
+      : [brandName, STORE_TITLE].filter(Boolean).join(' | ');
     const description = isAdminRoute
-      ? `${brandName} private administration console.`
+      ? 'Private store administration console.'
       : DEFAULT_DESCRIPTION;
-    const heroImage = absoluteUrl(brandSettings?.heroBackgroundImage || '/images/hero_bg.png');
+    const heroImage = !isAdminRoute && brandSettings?.heroBackgroundImage ? absoluteUrl(brandSettings.heroBackgroundImage) : null;
     const canonicalUrl = isAdminRoute ? `${SITE_URL}/admin` : SITE_URL;
 
     document.title = title;
@@ -73,12 +74,15 @@ const SeoMeta = ({ products = [], brandSettings, isAdminRoute }) => {
     setMeta('meta[property="og:description"]', { property: 'og:description', content: description });
     setMeta('meta[property="og:type"]', { property: 'og:type', content: isAdminRoute ? 'website' : 'product.group' });
     setMeta('meta[property="og:url"]', { property: 'og:url', content: canonicalUrl });
-    setMeta('meta[property="og:image"]', { property: 'og:image', content: heroImage });
-    setMeta('meta[property="og:site_name"]', { property: 'og:site_name', content: brandName });
-    setMeta('meta[name="twitter:card"]', { name: 'twitter:card', content: 'summary_large_image' });
+    if (heroImage) setMeta('meta[property="og:image"]', { property: 'og:image', content: heroImage });
+    else document.head.querySelector('meta[property="og:image"]')?.remove();
+    if (brandName) setMeta('meta[property="og:site_name"]', { property: 'og:site_name', content: brandName });
+    else document.head.querySelector('meta[property="og:site_name"]')?.remove();
+    setMeta('meta[name="twitter:card"]', { name: 'twitter:card', content: heroImage ? 'summary_large_image' : 'summary' });
     setMeta('meta[name="twitter:title"]', { name: 'twitter:title', content: title });
     setMeta('meta[name="twitter:description"]', { name: 'twitter:description', content: description });
-    setMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: heroImage });
+    if (heroImage) setMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: heroImage });
+    else document.head.querySelector('meta[name="twitter:image"]')?.remove();
     setLink('canonical', canonicalUrl);
 
     const existingSchema = document.getElementById('omans-vogue-schema');
@@ -86,7 +90,7 @@ const SeoMeta = ({ products = [], brandSettings, isAdminRoute }) => {
       existingSchema.remove();
     }
 
-    if (!isAdminRoute) {
+    if (!isAdminRoute && brandName) {
       const schema = document.createElement('script');
       schema.type = 'application/ld+json';
       schema.id = 'omans-vogue-schema';
@@ -98,17 +102,17 @@ const SeoMeta = ({ products = [], brandSettings, isAdminRoute }) => {
             '@id': `${SITE_URL}/#store`,
             name: brandName,
             url: SITE_URL,
-            image: heroImage,
+            image: heroImage || undefined,
             description,
-            telephone: brandSettings?.whatsappNumber || '+233591259991',
+            telephone: brandSettings.storefront?.contact?.whatsapp || brandSettings.whatsappNumber,
             areaServed: 'Ghana',
-            sameAs: ['https://instagram.com/Eugeniaa..a']
+            sameAs: brandSettings.storefront?.contact?.instagram ? [`https://instagram.com/${brandSettings.storefront.contact.instagram}`] : undefined
           },
           {
             '@type': 'ItemList',
             '@id': `${SITE_URL}/#products`,
             name: `${brandName} Perfume Collection`,
-            itemListElement: productSchema(products)
+            itemListElement: productSchema(products, brandName)
           }
         ]
       });
