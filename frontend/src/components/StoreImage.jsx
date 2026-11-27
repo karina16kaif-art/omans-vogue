@@ -1,16 +1,11 @@
 import React, { useState } from 'react';
 import { getAssetUrl, getWebPAssetUrl } from '../lib/api';
-
-function cloudinarySource(image, width) {
-  // Signed, private, and already-transformed URLs retain their original access and format.
-  const match = /^(https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\/)(v\d+\/[^?#]+)$/.exec(image);
-  return match ? `${match[1]}c_limit,w_${width}/q_auto/f_auto/${match[2]}` : '';
-}
+import { cloudinaryCandidates } from '../lib/store-images';
 
 export default function StoreImage({ image, webp, widths, sizes, width, height, alt = '', className, eager = false }) {
   const [failedSource, setFailedSource] = useState('');
   const source = getAssetUrl(image);
-  const transformed = source !== failedSource && widths?.map(width => cloudinarySource(source, width));
+  const transformed = source !== failedSource && cloudinaryCandidates(source, widths);
   const useResponsive = transformed?.[0];
   const modern = !useResponsive && source !== failedSource && (webp || getWebPAssetUrl(image));
   return (

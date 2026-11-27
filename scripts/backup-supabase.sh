@@ -77,7 +77,7 @@ fi
 
 "$pg_restore" --list "$partial" >"$toc" 2>/dev/null ||
   fail 'The archive could not be listed.'
-for table in products orders brand_settings; do
+for table in products orders brand_settings delivery_quotes admin_credentials; do
   grep -Eq " TABLE DATA public $table " "$toc" ||
     fail "The archive is missing the expected public.$table table data entry."
 done
@@ -86,4 +86,4 @@ done
 
 mv -- "$partial" "$archive"
 printf 'Backup saved to %s\n' "$archive"
-printf 'The archive was read successfully and includes the three storefront data tables.\n'
+printf 'The archive was read successfully and includes products, orders, brand settings, delivery requests and admin credentials.\n'

@@ -127,3 +127,124 @@ fields with safe defaults. Frontend build and local admin and checkout tests are
 Keep the additive migration in place if an application rollback is needed. The previous
 release can still serve regular checkout. Restore the delivery-enabled release before
 using previously issued outside-campus links.
+
+## Merchant order workflow release
+
+1. After approval, take and verify a fresh encrypted production backup. Record the
+   live Render and Netlify release references and counts for products, settings, saved
+   orders and delivery requests. Use an application-level checkout pause and ask the
+   merchant to hold Orders updates during the switchover. Catalogue browsing can stay up.
+2. Apply only [202611190004_merchant_order_workflow.sql](supabase/migrations/202611190004_merchant_order_workflow.sql)
+   after confirming `202611190003` is present. The migration adds order references and
+   workflow fields to the existing records. It preserves existing IDs, payment evidence
+   and status data. History starts from rollout. Run the
+   [read-only verification](supabase/checks/merchant_order_workflow_post_migration.sql)
+   and compare the four counts with the paused snapshot. Require zero mismatches and
+   incomplete rows, two enabled workflow triggers, RLS on, and public access denied.
+3. After separate approvals, deploy the matching Render backend with checkout paused,
+   then publish its matching Netlify build. Verify signed-out orders and status updates
+   return `401`. Sign in and compare existing order numbers, requests and verified revenue.
+   Verify catalogue availability and confirm the merchant can see status controls and
+   past orders before reopening checkout with approval.
+4. With approval for a controlled purchase, check pickup or fixed GH₵10 campus delivery.
+   For outside campus, check one saved request, merchant fee approval, and the same order
+   number after payment submission. Eugenia verifies the actual MoMo receipt and moves
+   the order through fulfilment. Verify one inventory deduction and one verified sale.
+
+If an application release fails, keep checkout paused and leave the additive schema and
+saved records in place. Restore the last compatible application pair with approval and
+pause merchant status writes until the matching Orders dashboard is restored.
+
+## Same-origin storefront branding release
+
+The last verified rollback targets are Render `dep-dc45mtrl550s738929gg` at
+`b0fbf19` and locked Netlify deploy `6b085c7c401b75df49623961`. Confirm the live
+references again just before the approved rollout.
+
+### Backup gate
+
+The November 26 backup was restored into a socket-only local PostgreSQL cluster on
+the encrypted disk. All five application tables matched the live read-only row counts
+and fingerprints, including all 21 product rows. The reviewed migration passed on a
+disposable clone of that restore. Compare against production again before the approved
+migration if new storefront records have been written in the meantime.
+
+To refresh the archive, run this in macOS Terminal with the encrypted disk mounted:
+
+```sh
+/bin/bash "/Users/gopalgyening/Documents/OmansParfum/scripts/backup-supabase.sh" \
+  "/Users/gopalgyening/Downloads/prod-ca-2021.crt" "/Volumes/Omans Backup"
+```
+
+In Supabase use the existing production project's **Connect → Session pooler → View
+parameters**. Enter **Host** and **User** in the script's separate prompts. Enter the
+database password only in the hidden Terminal prompt. Record the resulting archive path.
+
+Restore the archive using [restore-supabase-staging.sh](scripts/restore-supabase-staging.sh)
+into a socket-only local cluster on the encrypted disk. Verify the five table counts
+against the archive. Run the [read-only fingerprint query](supabase/checks/storefront_backup_fingerprints.sql)
+on production and the isolated restore using UTC sessions. Compare counts and
+fingerprints without exporting customer rows. A concurrent write can cause a mismatch.
+Resolve mismatches before migration review. The database backup includes the stored
+Cloudinary image references. The image files themselves stay in Cloudinary.
+
+1. After approval, record the current Render and Netlify rollback deployments and verify
+   the latest database backup. Run the
+   [read-only prerequisites](supabase/checks/public_storefront_brand_preflight.sql) and
+   require every boolean result to be true before applying only
+   [202611260001_public_storefront_brand.sql](supabase/migrations/202611260001_public_storefront_brand.sql).
+   It creates a read-only public projection of the merchant's existing settings row.
+   Confirm the Supabase publishable key can read the view and still has no direct access
+   to `brand_settings`, `orders`, `admin_credentials`, `products`, or `delivery_quotes`.
+2. Configure `BRAND_SUPABASE_URL` and `BRAND_SUPABASE_PUBLISHABLE_KEY` for the Netlify
+   **Functions** scope on the existing `omansvogue` project, under **Project configuration →
+   Environment variables**. Set both for Production and for the draft context that will
+   exercise the function. Copy the HTTPS project API URL and the `sb_publishable_` key
+   from the same Supabase project. Keep the variables unprefixed by `VITE_`. The function
+   accepts only the publishable key format.
+   [Netlify function configuration](https://docs.netlify.com/build/functions/configuration/)
+3. Deploy the matching Render backend first. Check health, the existing brand fallback,
+   and the catalogue response with `view=products`. Verify the fixed pickup location and
+   GH₵10 campus rate in its `fulfilment` object. Keep the existing checkout flag.
+4. Build and draft-deploy the frontend **with the Netlify Function** from the repository
+   root. Run `netlify deploy --site omansvogue` against the existing site with the verified
+   `VITE_API_URL`. Leave production locked during draft verification. Confirm the draft's
+   `/.netlify/functions/storefront-brand` returns only public fields and revalidates with
+   an ETag. A static files-only drag-and-drop upload omits the function.
+   [Netlify manual deploys](https://docs.netlify.com/deploy/create-deploys/)
+5. After approval, publish and lock the matching draft. Verify the existing production
+   domain serves the expected build, the storefront requests the saved hero without the
+   Render brand endpoint on a successful load, and a read-only checkout preview works.
+   Verify refresh against the current saved settings. An unchanged request carrying
+   `If-None-Match` should return `304`. Use existing saved settings for production smoke tests.
+   Compare live mobile and desktop Lighthouse results with the recorded baseline.
+
+If the same-origin function is unavailable, the storefront uses the existing Render
+branding endpoint. If rollback is needed, restore the previous Netlify deployment first.
+The additive view can remain in place and the earlier frontend still works with the
+updated Render backend.
+
+The admin navigation and date-filtered Analytics report require no database migration.
+Deploy their matching backend before the frontend. Verify signed-out analytics requests
+return `401`, then sign in and check the four admin sections, a date filter, and one
+read-only checkout quote. The report uses order creation dates for counts and Ghana
+payment verification dates for revenue. Legacy receipts without a collection use the
+current primary collection or the order item's recorded category.
+
+## Separate domain connection for omansparfum.com
+
+1. Wait for the owner to confirm registrar ownership and approve domain changes. Record
+   existing DNS records and Netlify's current production deployment and hostname.
+2. Prepare the existing Render backend to allow `https://omansparfum.com` and
+   `https://www.omansparfum.com` alongside the existing Netlify origin in `CORS_ORIGINS`.
+   Keep the existing checkout link origin until the domain works over HTTPS.
+3. On the existing Netlify project add `omansparfum.com`. At the current DNS provider
+   add the apex record Netlify displays and the `www` CNAME. Preserve existing mail
+   and verification records. [Netlify external DNS instructions](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/)
+4. Verify the apex and `www` redirect policy, Netlify-managed certificate, homepage,
+   branding endpoint, admin sign-in and a read-only checkout quote. Keep the existing
+   Netlify hostname available as a fallback. [Netlify HTTPS instructions](https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/)
+5. After the new origin passes, update `CLIENT_ORIGIN` for newly generated checkout
+   links, the canonical and Open Graph URLs, `robots.txt`, and the sitemap. Verify
+   existing delivery links still resolve, and retest both origins before treating the
+   domain as the primary customer address.

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './lib/api';
+import { brandEndpoint, loadOriginBrand } from './lib/brand-bootstrap';
 import Particles from './components/Particles';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -38,6 +39,7 @@ const App = () => {
   // Global States
   const [products, setProducts] = useState([]);
   const [brandSettings, setBrandSettings] = useState(null);
+  const [fulfilmentSettings, setFulfilmentSettings] = useState(null);
   const [brandError, setBrandError] = useState(false);
   const [adminBrandSettings, setAdminBrandSettings] = useState(EMPTY_SETTINGS);
   const [cart, setCart] = useState([]);
@@ -56,6 +58,7 @@ const App = () => {
   const [checkoutStarted, setCheckoutStarted] = useState(false);
   const storefrontRequest = useRef(null);
   const brandRequest = useRef(null);
+  const usedInitialBrand = useRef(false);
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
   const [adminToken, setAdminToken] = useState(() => readStorage('omans_admin_token') || '');
   const [adminVerified, setAdminVerified] = useState(false);
@@ -96,6 +99,7 @@ const App = () => {
       setSelectedProduct(current => current ? storefrontData.products.find(product =>
         String(product.id) === String(current.id)) ?? null : null);
       setBestSellers(storefrontData.bestSellers || []);
+      setFulfilmentSettings(storefrontData.fulfilment || null);
       setCatalogueLoaded(true);
     } catch {
       if (request.signal.aborted) return;
@@ -118,9 +122,19 @@ const App = () => {
     brandRequest.current = request;
     setBrandError(false);
     try {
-      const { data } = await api.get('/api/storefront/brand', {
-        cache: 'no-cache', signal: request.signal, timeoutMs: publicRequestTimeout
-      });
+      const initial = !replace && !usedInitialBrand.current && window.omansInitialBrand;
+      usedInitialBrand.current = true;
+      let data;
+      if (import.meta.env.PROD) {
+        data = await (initial || loadOriginBrand(brandEndpoint, request.signal).catch(() => null));
+      }
+      if (!data && !request.signal.aborted) {
+        // Keep the storefront available when the same-origin function is unavailable.
+        ({ data } = await api.get('/api/storefront/brand', {
+          cache: 'no-cache', signal: request.signal, timeoutMs: publicRequestTimeout
+        }));
+      }
+      if (request.signal.aborted) return;
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid brand settings.');
       if (!request.signal.aborted) setBrandSettings(data);
     } catch {
@@ -178,6 +192,7 @@ const App = () => {
   }, [fetchBrandSettings]);
 
   const storefront = brandSettings?.storefront || EMPTY_SETTINGS;
+  const storeDetails = brandSettings && { ...brandSettings, ...fulfilmentSettings };
   const currentCollection = visibleCollections(storefront).some(([key]) => key === collection) ? collection : '';
 
   // Sync Cart to/from local storage
@@ -453,14 +468,14 @@ const App = () => {
             {brandSettings && <>
               <ProductShowcases products={products} settings={storefront} ranks={bestSellers}
                 onSelectProduct={setSelectedProduct} onCheckout={handleProductCheckout} />
-              <FulfilmentInfo brandSettings={brandSettings} />
+              {storeDetails.pickupLocation && <FulfilmentInfo brandSettings={storeDetails} />}
             </>}
 
             {/* Stories/Heritage Section */}
             <DeferredSection anchor="about"><About /></DeferredSection>
 
             {/* Contact Concierge Portal */}
-            {brandSettings && <DeferredSection anchor="contact"><Contact brandSettings={brandSettings} /></DeferredSection>}
+            {brandSettings && <DeferredSection anchor="contact"><Contact brandSettings={storeDetails} /></DeferredSection>}
 
           </main>
 

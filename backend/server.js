@@ -10,6 +10,7 @@ const sharp = require('sharp');
 const crypto = require('crypto');
 const createAdminAuth = require('./admin-auth');
 const createDeliveryQuotes = require('./delivery-quotes');
+const { analyticsRange, buildAnalyticsOverview, isRefundStatus, isRevenueOrder } = require('./order-analytics');
 const {
   ORDER_STATUSES, PENDING_STATUSES, orderStatus, orderNumber, isVerified: isConfirmedPaid,
   canVerifyPayment, allowedStatuses, productSubtotal, whatsappUrl, buildWhatsAppMessage, customerMessage
@@ -287,6 +288,7 @@ const mapOrderFromDb = (row) => ({
   paymentMethod: row.payment_method,
   paymentStatus: row.admin_payment_verified_at ? 'Paid' : unverifiedPaymentStatus(row),
   paymentVerifiedAt: row.admin_payment_verified_at,
+  paymentRefunded: Boolean(row.refunded_at) || [row.payment_status, row.order_status, row.status].some(isRefundStatus),
   fulfilmentMethod: row.delivery_quote_id ? 'outside_campus' : row.fulfilment_method,
   pickupLocation: row.pickup_location,
   deliveryFee: row.delivery_fee == null ? null : Number(row.delivery_fee),
@@ -667,7 +669,7 @@ const buildOrderAnalytics = (orders, products, requests = []) => {
   const now = new Date();
   const year = now.getUTCFullYear();
   const { startOfToday, startOfMonth } = dateRanges(now);
-  const paidOrders = orders.filter(isConfirmedPaid);
+  const paidOrders = orders.filter(isRevenueOrder);
   const revenue = (list) => list.reduce((sum, order) => sum + toPesewas(order.totalAmount), 0) / 100;
   const productSales = new Map();
   const categorySales = { Men: 0, Women: 0 };
@@ -896,10 +898,21 @@ app.get('/api/storefront/best-sellers', route(async (req, res) => {
 
 app.get('/api/storefront/catalogue', route(async (req, res) => {
   const includeSettings = req.query.view !== 'products';
+  const timings = [];
+  const timed = async (name, read) => {
+    const start = performance.now();
+    try { return await read(); } finally { timings.push(`${name};dur=${Math.round(performance.now() - start)}`); }
+  };
   const [products, settings, bestSellers] = await Promise.all([
-    getProducts({ publishedOnly: true }), includeSettings ? readPublicBrandSettings() : null, readBestsellers().catch(() => [])
+    timed('products', () => getProducts({ publishedOnly: true })),
+    includeSettings ? timed('brand', readPublicBrandSettings) : null,
+    timed('best-sellers', readBestsellers).catch(() => [])
   ]);
-  res.json({ products: products.map(product => publicProduct(product)), ...(includeSettings ? { settings } : {}), bestSellers });
+  res.set('Server-Timing', timings.join(', '));
+  res.json({
+    products: products.map(product => publicProduct(product)), bestSellers,
+    ...(includeSettings ? { settings } : { fulfilment: { pickupLocation, campusDeliveryFee } })
+  });
 }));
 
 const saveLocalCatalogue = (products) => {
@@ -1244,7 +1257,9 @@ app.get('/api/orders', authenticateAdmin, route(async (req, res) => {
 }));
 
 app.get(['/api/orders/analytics', '/api/analytics'], authenticateAdmin, route(async (req, res) => {
+  const range = req.query.report === 'overview' ? analyticsRange(req.query) : null;
   const [{ orders, requests }, products] = await Promise.all([getMerchantOrders(), getProducts()]);
+  if (range) return res.json(buildAnalyticsOverview(orders, products, requests, range));
   res.json(buildOrderAnalytics(orders, products, requests));
 }));
 

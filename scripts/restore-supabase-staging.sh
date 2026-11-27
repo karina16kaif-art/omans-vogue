@@ -62,9 +62,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Count the archive's COPY rows without printing or storing their contents.
+# Count COPY rows without printing their contents. The last two tables may be
+# absent from legacy archives taken before their migrations were applied.
 expected="$(postgres pg_restore --schema=public --data-only --file=- "$archive" 2>>"$diagnostics" | awk '
-  /^COPY public\.(products|orders|brand_settings) \(/ {
+  /^COPY public\.(products|orders|brand_settings|delivery_quotes|admin_credentials) \(/ {
     if (table != "") exit 1
     table = substr($2, 8)
     copies[table]++
@@ -75,6 +76,10 @@ expected="$(postgres pg_restore --schema=public --data-only --file=- "$archive" 
   END {
     if (table != "" || copies["products"] != 1 || copies["orders"] != 1 || copies["brand_settings"] != 1) exit 1
     printf "products|%d\norders|%d\nbrand_settings|%d\n", rows["products"], rows["orders"], rows["brand_settings"]
+    if (copies["delivery_quotes"] > 1) exit 1
+    if (copies["delivery_quotes"] == 1) printf "delivery_quotes|%d\n", rows["delivery_quotes"]
+    if (copies["admin_credentials"] > 1) exit 1
+    if (copies["admin_credentials"] == 1) printf "admin_credentials|%d\n", rows["admin_credentials"]
   }
 ')"
 
@@ -107,6 +112,14 @@ actual="$(postgres psql -X -qAt "${local_connection[@]}" -v ON_ERROR_STOP=1 --db
 SELECT 'products', count(*) FROM public.products;
 SELECT 'orders', count(*) FROM public.orders;
 SELECT 'brand_settings', count(*) FROM public.brand_settings;
+SELECT pg_catalog.to_regclass('public.delivery_quotes') IS NOT NULL AS has_delivery_requests \gset
+\if :has_delivery_requests
+SELECT 'delivery_quotes', count(*) FROM public.delivery_quotes;
+\endif
+SELECT pg_catalog.to_regclass('public.admin_credentials') IS NOT NULL AS has_admin_credentials \gset
+\if :has_admin_credentials
+SELECT 'admin_credentials', count(*) FROM public.admin_credentials;
+\endif
 SQL
 )"
 [[ "$actual" == "$expected" ]]

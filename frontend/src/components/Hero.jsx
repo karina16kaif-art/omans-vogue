@@ -1,6 +1,7 @@
 import React from 'react';
 import { Send, ArrowDown } from 'lucide-react';
 import StoreImage from './StoreImage';
+import { heroWidths } from '../lib/store-images';
 
 const Hero = ({ onExploreClick, brandSettings: settings, settingsError, onRetry }) => {
   const frameClass = 'hero-frame relative w-full overflow-hidden flex items-center justify-center bg-luxury-black';
@@ -42,7 +43,7 @@ const Hero = ({ onExploreClick, brandSettings: settings, settingsError, onRetry 
         <div className="absolute inset-0 bg-gradient-to-t from-luxury-black via-luxury-black/40 to-transparent z-10" />
         <div className="absolute inset-0 bg-gradient-to-r from-luxury-black via-transparent to-luxury-black/30 z-10" />
         <StoreImage image={settings.heroBackgroundImage} webp={settings.heroBackgroundWebp}
-          widths={[640, 960, 1280, 1920]} sizes="100vw" eager
+          widths={heroWidths} sizes="100vw" eager
           className="w-full h-full object-cover object-center" />
       </div>}
 
